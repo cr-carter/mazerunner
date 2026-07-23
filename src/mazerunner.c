@@ -18,13 +18,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "common.h"
+
 #define INIT_VERTICES_COUNT 10
 
 typedef struct vertex
 {
-    size_t        num_edges; // Number of valid neighbors to traverse to
-    size_t        index;     // Index number
-    size_t        capacity;  // Capacity of num_edges
+    uint32_t      num_edges; // Number of valid neighbors to traverse to
+    uint32_t      index;     // Index number
+    uint32_t      capacity;  // Capacity of num_edges
     char         *p_name;    // Name of vertex
     void         *p_data;    // Data stored in vertex
     struct edge **p_edges;   // List of connections
@@ -33,47 +35,41 @@ typedef struct vertex
 typedef struct edge
 {
     vertex_t *p_destination; // Destination vertex that the edge connects to
-    size_t    weight;        // Weight of connection (default to 0)
+    uint32_t  weight;        // Weight of connection (default to 0)
 } edge_t;
 
 struct graph
 {
-    size_t       num_vertices; // Number of vertices stored in graph
-    size_t       capacity;     // Capacity of num_vertices
+    uint32_t     num_vertices; // Number of vertices stored in graph
+    uint32_t     capacity;     // Capacity of num_vertices
     vertex_t   **pp_vertices;  // Array of vertices stored
     free_data_fn free_data;
 };
 
 typedef struct path
 {
-    size_t       weight;    // Total weight of path at current point
+    uint32_t     weight;    // Total weight of path at current point
     int          visited;   // If path has been visited
     vertex_t    *p_current; // Corresponding vertex
     struct path *previous;  // Previous point taken to get to current point
 } path_t;
 
-typedef struct coord
-{
-    int x;
-    int y;
-} coord_t;
-
 /* STATIC FUNCTIONS */
 
 /* Helpers for vertices management */
-static vertex_t *_create_vertex(const char *p_name);
-static int       _resize_graph(graph_t *p_graph);
-static void      _destroy_vertex(vertex_t **pp_vertex);
-static vertex_t *_find_vertex(graph_t *p_graph, const char *p_name, size_t *p_index);
+static vertex_t *s_create_vertex(const char *p_name);
+static int       s_resize_graph(graph_t *p_graph);
+static void      s_destroy_vertex(vertex_t **pp_vertex);
+static vertex_t *s_find_vertex(graph_t *p_graph, const char *p_name, uint32_t *p_index);
 
 /* Helpers for edge management */
-static edge_t *_create_edge(vertex_t *p_destination, size_t weight);
-static int     _resize_vertex(vertex_t *p_vertex);
-static void    _destroy_edges_containing(graph_t *p_graph, const char *p_name);
+static edge_t *s_create_edge(vertex_t *p_destination, uint32_t weight);
+static int     s_resize_vertex(vertex_t *p_vertex);
+static void    s_destroy_edges_containing(graph_t *p_graph, const char *p_name);
 
 /* Helpers for dijkstra and a* search */
-path_t           *_get_paths(graph_t *p_graph, size_t start_index);
-search_results_t *_get_dijkstras_results(path_t *p_answer);
+path_t           *s_get_paths(graph_t *p_graph, uint32_t start_index);
+search_results_t *s_get_dijkstras_results(path_t *p_answer);
 
 /* PUBLIC FUNCTIONS */
 
@@ -131,21 +127,21 @@ mazerunner_destroy_graph (graph_t **p_graph)
 }
 
 int
-mazerunner_add_vertex (graph_t *p_graph, const char *p_name, const void *p_data, size_t data_size)
+mazerunner_add_vertex (graph_t *p_graph, const char *p_name, const void *p_data, uint32_t data_size)
 {
     if ((NULL == p_graph) || (NULL == p_name))
     {
         return EXIT_FAILURE;
     }
 
-    if (NULL != _find_vertex(p_graph, p_name, NULL))
+    if (NULL != s_find_vertex(p_graph, p_name, NULL))
     {
         return EXIT_FAILURE;
     }
 
     if (p_graph->num_vertices >= p_graph->capacity)
     {
-        int check = _resize_graph(p_graph);
+        int check = s_resize_graph(p_graph);
 
         if (EXIT_FAILURE == check)
         {
@@ -153,7 +149,7 @@ mazerunner_add_vertex (graph_t *p_graph, const char *p_name, const void *p_data,
         }
     }
 
-    vertex_t *p_new_vertex = _create_vertex(p_name);
+    vertex_t *p_new_vertex = s_create_vertex(p_name);
 
     if (NULL == p_new_vertex)
     {
@@ -166,7 +162,7 @@ mazerunner_add_vertex (graph_t *p_graph, const char *p_name, const void *p_data,
 
         if (NULL == p_new_vertex->p_data)
         {
-            _destroy_vertex(&p_new_vertex);
+            s_destroy_vertex(&p_new_vertex);
             return EXIT_FAILURE;
         }
 
@@ -187,20 +183,20 @@ mazerunner_remove_vertex (graph_t *p_graph, const char *p_name)
     {
         return EXIT_FAILURE;
     }
-    size_t index = 0;
+    uint32_t index = 0;
 
-    vertex_t *p_vertex = _find_vertex(p_graph, p_name, &index);
+    vertex_t *p_vertex = s_find_vertex(p_graph, p_name, &index);
 
     if (NULL == p_vertex)
     {
         return EXIT_FAILURE;
     }
 
-    _destroy_edges_containing(p_graph, p_name);
+    s_destroy_edges_containing(p_graph, p_name);
 
     p_vertex = p_graph->pp_vertices[index];
 
-    size_t last = p_graph->num_vertices - 1;
+    uint32_t last = p_graph->num_vertices - 1;
 
     if (index != last)
     {
@@ -216,9 +212,9 @@ mazerunner_remove_vertex (graph_t *p_graph, const char *p_name)
         p_graph->free_data(p_vertex->p_data);
     }
 
-    _destroy_vertex(&p_vertex);
+    s_destroy_vertex(&p_vertex);
 
-    for (size_t idx = 0; idx < p_graph->num_vertices; idx++)
+    for (uint32_t idx = 0; idx < p_graph->num_vertices; idx++)
     {
         p_graph->pp_vertices[idx]->index = idx;
     }
@@ -234,14 +230,14 @@ mazerunner_rename_vertex (graph_t *p_graph, const char *p_current_name, const ch
         return EXIT_FAILURE;
     }
 
-    vertex_t *p_vertex = _find_vertex(p_graph, p_current_name, NULL);
+    vertex_t *p_vertex = s_find_vertex(p_graph, p_current_name, NULL);
 
     if (NULL == p_vertex)
     {
         return EXIT_FAILURE;
     }
 
-    if (NULL != _find_vertex(p_graph, p_new_name, NULL))
+    if (NULL != s_find_vertex(p_graph, p_new_name, NULL))
     {
         return EXIT_FAILURE;
     }
@@ -260,14 +256,14 @@ mazerunner_rename_vertex (graph_t *p_graph, const char *p_current_name, const ch
 }
 
 const char **
-mazerunner_get_neighbors (graph_t *p_graph, const char *p_name, size_t *p_count)
+mazerunner_get_neighbors (graph_t *p_graph, const char *p_name, uint32_t *p_count)
 {
     if ((NULL == p_graph) || (NULL == p_name) || (NULL == p_count))
     {
         return NULL;
     }
 
-    vertex_t *p_vertex = _find_vertex(p_graph, p_name, NULL);
+    vertex_t *p_vertex = s_find_vertex(p_graph, p_name, NULL);
 
     if (NULL == p_vertex)
     {
@@ -288,7 +284,7 @@ mazerunner_get_neighbors (graph_t *p_graph, const char *p_name, size_t *p_count)
         return NULL;
     }
 
-    for (size_t index = 0; index < p_vertex->num_edges; index++)
+    for (uint32_t index = 0; index < p_vertex->num_edges; index++)
     {
         pp_neighbors[index] = p_vertex->p_edges[index]->p_destination->p_name;
     }
@@ -297,21 +293,21 @@ mazerunner_get_neighbors (graph_t *p_graph, const char *p_name, size_t *p_count)
 }
 
 int
-mazerunner_add_edge (graph_t *p_graph, const char *p_from, const char *p_to, size_t weight)
+mazerunner_add_edge (graph_t *p_graph, const char *p_from, const char *p_to, uint32_t weight)
 {
     if ((NULL == p_graph) || (NULL == p_from) || (NULL == p_to))
     {
         return EXIT_FAILURE;
     }
 
-    vertex_t *p_location = _find_vertex(p_graph, p_from, NULL);
+    vertex_t *p_location = s_find_vertex(p_graph, p_from, NULL);
 
     if (NULL == p_location)
     {
         return EXIT_FAILURE;
     }
 
-    vertex_t *p_destination = _find_vertex(p_graph, p_to, NULL);
+    vertex_t *p_destination = s_find_vertex(p_graph, p_to, NULL);
 
     if (NULL == p_destination)
     {
@@ -320,7 +316,7 @@ mazerunner_add_edge (graph_t *p_graph, const char *p_from, const char *p_to, siz
 
     if (p_location->num_edges >= p_location->capacity)
     {
-        int check = _resize_vertex(p_location);
+        int check = s_resize_vertex(p_location);
 
         if (EXIT_FAILURE == check)
         {
@@ -328,7 +324,7 @@ mazerunner_add_edge (graph_t *p_graph, const char *p_from, const char *p_to, siz
         }
     }
 
-    edge_t *p_new_edge = _create_edge(p_destination, weight);
+    edge_t *p_new_edge = s_create_edge(p_destination, weight);
 
     if (NULL == p_new_edge)
     {
@@ -342,7 +338,7 @@ mazerunner_add_edge (graph_t *p_graph, const char *p_from, const char *p_to, siz
 }
 
 int
-mazerunner_remove_edge (graph_t *p_graph, const char *p_from, const char *p_to, size_t weight)
+mazerunner_remove_edge (graph_t *p_graph, const char *p_from, const char *p_to, uint32_t weight)
 {
 
     if ((NULL == p_graph) || (NULL == p_from) || (NULL == p_to))
@@ -350,14 +346,14 @@ mazerunner_remove_edge (graph_t *p_graph, const char *p_from, const char *p_to, 
         return EXIT_FAILURE;
     }
 
-    vertex_t *p_vertex = _find_vertex(p_graph, p_from, NULL);
+    vertex_t *p_vertex = s_find_vertex(p_graph, p_from, NULL);
 
     if (NULL == p_vertex)
     {
         return EXIT_FAILURE;
     }
 
-    for (size_t index = 0; index < p_vertex->num_edges;)
+    for (uint32_t index = 0; index < p_vertex->num_edges;)
     {
         if ((0 == strcmp(p_to, p_vertex->p_edges[index]->p_destination->p_name))
             && (p_vertex->p_edges[index]->weight == weight))
@@ -379,7 +375,7 @@ mazerunner_remove_edge (graph_t *p_graph, const char *p_from, const char *p_to, 
     return EXIT_FAILURE;
 }
 
-size_t *
+uint32_t *
 mazerunner_get_edge_weight (graph_t *p_graph, const char *p_from, const char *p_to, int *p_count)
 {
     if ((NULL == p_graph) || (NULL == p_from) || (NULL == p_to) || (NULL == p_count))
@@ -387,7 +383,7 @@ mazerunner_get_edge_weight (graph_t *p_graph, const char *p_from, const char *p_
         return NULL;
     }
 
-    vertex_t *p_vertex = _find_vertex(p_graph, p_from, NULL);
+    vertex_t *p_vertex = s_find_vertex(p_graph, p_from, NULL);
 
     if (NULL == p_vertex)
     {
@@ -396,7 +392,7 @@ mazerunner_get_edge_weight (graph_t *p_graph, const char *p_from, const char *p_
 
     edge_t **p_edges = p_vertex->p_edges;
 
-    size_t *p_weights = calloc(p_vertex->num_edges, sizeof(*p_weights));
+    uint32_t *p_weights = calloc(p_vertex->num_edges, sizeof(*p_weights));
 
     if (NULL == p_weights)
     {
@@ -405,7 +401,7 @@ mazerunner_get_edge_weight (graph_t *p_graph, const char *p_from, const char *p_
 
     *p_count = 0;
 
-    for (size_t index = 0; index < p_vertex->num_edges; index++)
+    for (uint32_t index = 0; index < p_vertex->num_edges; index++)
     {
         if (0 == strcmp(p_to, p_edges[index]->p_destination->p_name))
         {
@@ -424,22 +420,25 @@ mazerunner_get_edge_weight (graph_t *p_graph, const char *p_from, const char *p_
 }
 
 int
-mazerunner_set_edge_value (
-    graph_t *p_graph, const char *p_from, const char *p_to, size_t old_weight, size_t new_weight)
+mazerunner_set_edge_value (graph_t    *p_graph,
+                           const char *p_from,
+                           const char *p_to,
+                           uint32_t    old_weight,
+                           uint32_t    new_weight)
 {
     if ((NULL == p_graph) || (NULL == p_from) || (NULL == p_to))
     {
         return EXIT_FAILURE;
     }
 
-    vertex_t *p_location = _find_vertex(p_graph, p_from, NULL);
+    vertex_t *p_location = s_find_vertex(p_graph, p_from, NULL);
 
     if (NULL == p_location)
     {
         return EXIT_FAILURE;
     }
 
-    vertex_t *p_destination = _find_vertex(p_graph, p_to, NULL);
+    vertex_t *p_destination = s_find_vertex(p_graph, p_to, NULL);
 
     if (NULL == p_destination)
     {
@@ -448,7 +447,7 @@ mazerunner_set_edge_value (
 
     edge_t **p_edge = p_location->p_edges;
 
-    for (size_t index = 0; index < p_location->num_edges; index++)
+    for (uint32_t index = 0; index < p_location->num_edges; index++)
     {
         if ((0 == strcmp(p_to, p_edge[index]->p_destination->p_name))
             && (old_weight == p_edge[index]->weight))
@@ -469,17 +468,17 @@ mazerunner_print_graph (graph_t *p_graph)
         return;
     }
 
-    for (size_t index = 0; index < p_graph->num_vertices; index++)
+    for (uint32_t index = 0; index < p_graph->num_vertices; index++)
     {
         vertex_t *p_vertex = p_graph->pp_vertices[index];
 
         printf("%s: ", p_vertex->p_name);
 
-        for (size_t jindex = 0; jindex < p_vertex->num_edges; jindex++)
+        for (uint32_t jindex = 0; jindex < p_vertex->num_edges; jindex++)
         {
             edge_t *p_edge = p_vertex->p_edges[jindex];
 
-            printf("-> %s, %zu ", p_edge->p_destination->p_name, p_edge->weight);
+            printf("-> %s, %u ", p_edge->p_destination->p_name, p_edge->weight);
         }
         printf("\n");
     }
@@ -493,36 +492,36 @@ mazerunner_dijkstras_search (graph_t *p_graph, const char *p_start, const char *
         return NULL;
     }
 
-    size_t    idx            = 0;
-    vertex_t *p_start_vertex = _find_vertex(p_graph, p_start, &idx);
+    uint32_t  idx            = 0;
+    vertex_t *p_start_vertex = s_find_vertex(p_graph, p_start, &idx);
 
     if (NULL == p_start_vertex)
     {
         return NULL;
     }
 
-    size_t    end_index    = 0;
-    vertex_t *p_end_vertex = _find_vertex(p_graph, p_end, &end_index);
+    uint32_t  end_index    = 0;
+    vertex_t *p_end_vertex = s_find_vertex(p_graph, p_end, &end_index);
 
     if (NULL == p_end_vertex)
     {
         return NULL;
     }
 
-    path_t *p_paths = _get_paths(p_graph, idx);
+    path_t *p_paths = s_get_paths(p_graph, idx);
 
     if (NULL == p_paths)
     {
         return NULL;
     }
 
-    if (ULONG_MAX == p_paths[end_index].weight)
+    if (UINT32_MAX == p_paths[end_index].weight)
     {
         free(p_paths);
         return NULL;
     }
 
-    search_results_t *p_results = _get_dijkstras_results(&p_paths[end_index]);
+    search_results_t *p_results = s_get_dijkstras_results(&p_paths[end_index]);
 
     if (NULL == p_results)
     {
@@ -546,15 +545,15 @@ mazerunner_a_star_search (graph_t     *p_graph,
         return NULL;
     }
 
-    size_t    idx            = 0;
-    vertex_t *p_start_vertex = _find_vertex(p_graph, p_start, &idx);
+    uint32_t  idx            = 0;
+    vertex_t *p_start_vertex = s_find_vertex(p_graph, p_start, &idx);
     if (NULL == p_start_vertex)
     {
         return NULL;
     }
 
-    size_t    end_index    = 0;
-    vertex_t *p_end_vertex = _find_vertex(p_graph, p_end, &end_index);
+    uint32_t  end_index    = 0;
+    vertex_t *p_end_vertex = s_find_vertex(p_graph, p_end, &end_index);
     if (NULL == p_end_vertex)
     {
         return NULL;
@@ -566,28 +565,28 @@ mazerunner_a_star_search (graph_t     *p_graph,
         return NULL;
     }
 
-    for (size_t index = 0; index < p_graph->num_vertices; index++)
+    for (uint32_t index = 0; index < p_graph->num_vertices; index++)
     {
         p_paths[index].p_current = p_graph->pp_vertices[index];
-        p_paths[index].weight    = ULONG_MAX;
+        p_paths[index].weight    = UINT32_MAX;
     }
 
     p_paths[idx].weight = 0;
 
     for (;;)
     {
-        path_t *p_current     = NULL;
-        size_t  best_priority = ULONG_MAX;
+        path_t  *p_current     = NULL;
+        uint32_t best_priority = UINT32_MAX;
 
         // find unvisited node with lowest f(n) = g(n) + h(n)
-        for (size_t index = 0; index < p_graph->num_vertices; index++)
+        for (uint32_t index = 0; index < p_graph->num_vertices; index++)
         {
-            if ((1 == p_paths[index].visited) || (ULONG_MAX == p_paths[index].weight))
+            if ((1 == p_paths[index].visited) || (UINT32_MAX == p_paths[index].weight))
             {
                 continue;
             }
 
-            size_t current_priority = 0;
+            uint32_t current_priority = 0;
             if ((NULL != p_paths[index].p_current->p_data) && (NULL != p_end_vertex->p_data))
             {
                 current_priority = p_paths[index].weight
@@ -616,7 +615,7 @@ mazerunner_a_star_search (graph_t     *p_graph,
         }
 
         // check outgoing edges
-        for (size_t index = 0; index < p_current->p_current->num_edges; index++)
+        for (uint32_t index = 0; index < p_current->p_current->num_edges; index++)
         {
             edge_t *p_edge = p_current->p_current->p_edges[index];
 
@@ -630,7 +629,7 @@ mazerunner_a_star_search (graph_t     *p_graph,
                 continue;
             }
 
-            size_t new_weight = p_current->weight + p_edge->weight;
+            uint32_t new_weight = p_current->weight + p_edge->weight;
 
             if (new_weight < p_neighbor->weight)
             {
@@ -640,13 +639,13 @@ mazerunner_a_star_search (graph_t     *p_graph,
         }
     }
 
-    if (ULONG_MAX == p_paths[end_index].weight)
+    if (UINT32_MAX == p_paths[end_index].weight)
     {
         free(p_paths);
         return NULL;
     }
 
-    search_results_t *p_results = _get_dijkstras_results(&p_paths[end_index]);
+    search_results_t *p_results = s_get_dijkstras_results(&p_paths[end_index]);
 
     free(p_paths);
 
@@ -661,30 +660,30 @@ mazerunner_dijkstras_print_all (graph_t *p_graph, const char *p_start)
         return;
     }
 
-    size_t    idx    = 0;
-    vertex_t *p_temp = _find_vertex(p_graph, p_start, &idx);
+    uint32_t  idx    = 0;
+    vertex_t *p_temp = s_find_vertex(p_graph, p_start, &idx);
     if (NULL == p_temp)
     {
 
         return;
     }
 
-    path_t *p_paths = _get_paths(p_graph, idx);
+    path_t *p_paths = s_get_paths(p_graph, idx);
 
     if (NULL == p_paths)
     {
         return;
     }
 
-    for (size_t index = 0; index < p_graph->num_vertices; index++)
+    for (uint32_t index = 0; index < p_graph->num_vertices; index++)
     {
-        if (p_paths[index].weight == ULONG_MAX)
+        if (p_paths[index].weight == UINT32_MAX)
         {
             printf("%s: unreachable\n", p_paths[index].p_current->p_name);
             continue;
         }
 
-        printf("path weight: %zu, %s", p_paths[index].weight, p_paths[index].p_current->p_name);
+        printf("path weight: %u, %s", p_paths[index].weight, p_paths[index].p_current->p_name);
 
         path_t *p_parent = p_paths[index].previous;
 
@@ -708,7 +707,7 @@ mazerunner_free_results (search_results_t **pp_results)
         return;
     }
 
-    for (size_t index = 0; index < (*pp_results)->node_count; index++)
+    for (uint32_t index = 0; index < (*pp_results)->node_count; index++)
     {
         if (NULL == (*pp_results)->pp_nodes[index])
         {
@@ -739,7 +738,7 @@ mazerunner_free_results (search_results_t **pp_results)
  * @return Pointer to the new vertex, or NULL on allocation failure.
  */
 static vertex_t *
-_create_vertex (const char *p_name)
+s_create_vertex (const char *p_name)
 {
     vertex_t *p_vertex = calloc(1, sizeof(*p_vertex));
 
@@ -778,14 +777,14 @@ _create_vertex (const char *p_name)
  * @return EXIT_SUCCESS on success, otherwise EXIT_FAILURE.
  */
 static int
-_resize_graph (graph_t *p_graph)
+s_resize_graph (graph_t *p_graph)
 {
     if (NULL == p_graph)
     {
         return EXIT_FAILURE;
     }
 
-    size_t     new_capacity = p_graph->capacity * 2;
+    uint32_t   new_capacity = p_graph->capacity * 2;
     vertex_t **pp_temp      = realloc(p_graph->pp_vertices, new_capacity * sizeof(*pp_temp));
 
     if (NULL == pp_temp)
@@ -793,7 +792,7 @@ _resize_graph (graph_t *p_graph)
         return EXIT_FAILURE;
     }
 
-    for (size_t index = p_graph->capacity; index < new_capacity; index++)
+    for (uint32_t index = p_graph->capacity; index < new_capacity; index++)
     {
         pp_temp[index] = NULL;
     }
@@ -811,7 +810,7 @@ _resize_graph (graph_t *p_graph)
  * return.
  */
 static void
-_destroy_vertex (vertex_t **pp_vertex)
+s_destroy_vertex (vertex_t **pp_vertex)
 {
     if ((NULL == pp_vertex) || (NULL == *pp_vertex))
     {
@@ -820,7 +819,7 @@ _destroy_vertex (vertex_t **pp_vertex)
 
     vertex_t *p_vertex = *pp_vertex;
 
-    for (size_t index = 0; index < p_vertex->num_edges; index++)
+    for (uint32_t index = 0; index < p_vertex->num_edges; index++)
     {
         if (NULL != p_vertex->p_edges[index])
         {
@@ -858,7 +857,7 @@ _destroy_vertex (vertex_t **pp_vertex)
  * @return Pointer to the matching vertex, or NULL if not found.
  */
 static vertex_t *
-_find_vertex (graph_t *p_graph, const char *p_name, size_t *p_index)
+s_find_vertex (graph_t *p_graph, const char *p_name, uint32_t *p_index)
 {
     if ((NULL == p_graph) || (NULL == p_name))
     {
@@ -870,7 +869,7 @@ _find_vertex (graph_t *p_graph, const char *p_name, size_t *p_index)
         *p_index = 0;
     }
 
-    for (size_t position = 0; position < p_graph->num_vertices; position++)
+    for (uint32_t position = 0; position < p_graph->num_vertices; position++)
     {
         if (0 == strcmp(p_name, p_graph->pp_vertices[position]->p_name))
         {
@@ -897,7 +896,7 @@ _find_vertex (graph_t *p_graph, const char *p_name, size_t *p_index)
  * @return Pointer to the new edge, or NULL on allocation failure.
  */
 static edge_t *
-_create_edge (vertex_t *p_destination, size_t weight)
+s_create_edge (vertex_t *p_destination, uint32_t weight)
 {
     if (NULL == p_destination)
     {
@@ -925,14 +924,14 @@ _create_edge (vertex_t *p_destination, size_t weight)
  * @return EXIT_SUCCESS on success, otherwise EXIT_FAILURE.
  */
 static int
-_resize_vertex (vertex_t *p_vertex)
+s_resize_vertex (vertex_t *p_vertex)
 {
     if (NULL == p_vertex)
     {
         return EXIT_FAILURE;
     }
 
-    size_t   new_capacity = p_vertex->capacity * 2;
+    uint32_t new_capacity = p_vertex->capacity * 2;
     edge_t **pp_temp      = realloc(p_vertex->p_edges, new_capacity * sizeof(*pp_temp));
 
     if (NULL == pp_temp)
@@ -940,7 +939,7 @@ _resize_vertex (vertex_t *p_vertex)
         return EXIT_FAILURE;
     }
 
-    for (size_t index = p_vertex->capacity; index < new_capacity; index++)
+    for (uint32_t index = p_vertex->capacity; index < new_capacity; index++)
     {
         pp_temp[index] = NULL;
     }
@@ -958,14 +957,14 @@ _resize_vertex (vertex_t *p_vertex)
  * @param[in] p_name Name of the destination vertex.
  */
 static void
-_destroy_edges_containing (graph_t *p_graph, const char *p_name)
+s_destroy_edges_containing (graph_t *p_graph, const char *p_name)
 {
     if ((NULL == p_graph) || (NULL == p_name))
     {
         return;
     }
 
-    for (size_t index = 0; index < p_graph->num_vertices; index++)
+    for (uint32_t index = 0; index < p_graph->num_vertices; index++)
     {
         vertex_t *p_vertex = p_graph->pp_vertices[index];
 
@@ -974,7 +973,7 @@ _destroy_edges_containing (graph_t *p_graph, const char *p_name)
             continue;
         }
 
-        for (size_t jindex = 0; jindex < p_vertex->num_edges;)
+        for (uint32_t jindex = 0; jindex < p_vertex->num_edges;)
         {
             if ((NULL != p_vertex->p_edges[jindex])
                 && (0 == strcmp(p_name, p_vertex->p_edges[jindex]->p_destination->p_name)))
@@ -1004,7 +1003,7 @@ _destroy_edges_containing (graph_t *p_graph, const char *p_name)
  * failure.
  */
 path_t *
-_get_paths (graph_t *p_graph, size_t start_index)
+s_get_paths (graph_t *p_graph, uint32_t start_index)
 {
     if (NULL == p_graph)
     {
@@ -1018,10 +1017,10 @@ _get_paths (graph_t *p_graph, size_t start_index)
         return NULL;
     }
 
-    for (size_t index = 0; index < p_graph->num_vertices; index++)
+    for (uint32_t index = 0; index < p_graph->num_vertices; index++)
     {
         p_paths[index].p_current = p_graph->pp_vertices[index];
-        p_paths[index].weight    = ULONG_MAX;
+        p_paths[index].weight    = UINT32_MAX;
     }
 
     p_paths[start_index].weight = 0;
@@ -1030,9 +1029,9 @@ _get_paths (graph_t *p_graph, size_t start_index)
     {
         path_t *p_current = NULL;
 
-        for (size_t index = 0; index < p_graph->num_vertices; index++)
+        for (uint32_t index = 0; index < p_graph->num_vertices; index++)
         {
-            if ((1 == p_paths[index].visited) || (ULONG_MAX == p_paths[index].weight))
+            if ((1 == p_paths[index].visited) || (UINT32_MAX == p_paths[index].weight))
             {
                 continue;
             }
@@ -1050,7 +1049,7 @@ _get_paths (graph_t *p_graph, size_t start_index)
 
         p_current->visited = 1;
 
-        for (size_t index = 0; index < p_current->p_current->num_edges; index++)
+        for (uint32_t index = 0; index < p_current->p_current->num_edges; index++)
         {
             edge_t *p_edge = p_current->p_current->p_edges[index];
 
@@ -1065,7 +1064,7 @@ _get_paths (graph_t *p_graph, size_t start_index)
                 continue;
             }
 
-            size_t new_weight = p_current->weight + p_edge->weight;
+            uint32_t new_weight = p_current->weight + p_edge->weight;
 
             if (new_weight < p_neighbor->weight)
             {
@@ -1087,7 +1086,7 @@ _get_paths (graph_t *p_graph, size_t start_index)
  * @return Dynamically allocated results structure, or NULL on failure.
  */
 search_results_t *
-_get_dijkstras_results (path_t *p_answer)
+s_get_dijkstras_results (path_t *p_answer)
 {
     search_results_t *p_results = calloc(1, sizeof(*p_results));
 
@@ -1098,8 +1097,8 @@ _get_dijkstras_results (path_t *p_answer)
 
     p_results->weight = p_answer->weight;
 
-    size_t  node_count = 0;
-    path_t *p_current  = p_answer;
+    uint32_t node_count = 0;
+    path_t  *p_current  = p_answer;
 
     for (path_t *p_temp = p_current; NULL != p_temp; p_temp = p_temp->previous)
     {
@@ -1124,7 +1123,7 @@ _get_dijkstras_results (path_t *p_answer)
 
     p_current = p_answer;
 
-    for (size_t index = node_count; index > 0; index--)
+    for (uint32_t index = node_count; index > 0; index--)
     {
         p_results->pp_nodes[index - 1] = strdup(p_current->p_current->p_name);
         p_current                      = p_current->previous;
@@ -1133,7 +1132,7 @@ _get_dijkstras_results (path_t *p_answer)
     return p_results;
 }
 
-size_t
+uint32_t
 heuristic_test (const void *current_data, const void *goal_data)
 {
     if ((NULL == current_data) || (NULL == goal_data))
@@ -1143,10 +1142,28 @@ heuristic_test (const void *current_data, const void *goal_data)
     const coord_t a = *(const coord_t *)current_data;
     const coord_t b = *(const coord_t *)goal_data;
 
-    int dx = abs(a.x - b.x);
-    int dy = abs(a.y - b.y);
+    uint32_t dx = 0;
+    uint32_t dy = 0;
 
-    return (size_t)(dx + dy);
+    if (a.x > b.x)
+    {
+        dx = a.x - b.x;
+    }
+    else
+    {
+        dx = b.x - a.x;
+    }
+
+    if (a.y > b.y)
+    {
+        dy = a.y - b.y;
+    }
+    else
+    {
+        dy = b.y - a.y;
+    }
+
+    return (dx + dy);
 }
 
 /* End of file mazerunner.c */

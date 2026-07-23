@@ -9,6 +9,7 @@ lib/
 
 # Ignore the mazerunner and test_mazerunner binary file
 mazerunner*
+!mazerunner.*
 
 # Ignore vscode files
 .vscode/

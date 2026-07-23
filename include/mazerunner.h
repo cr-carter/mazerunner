@@ -11,6 +11,7 @@
 #define MAZERUNNER_H
 
 #include <stdlib.h>
+#include <stdint.h>
 
 /**
  * @brief Opaque structure representing a graph data structure.
@@ -22,9 +23,9 @@ typedef struct graph graph_t;
  */
 typedef struct search_results
 {
-    size_t weight;     /**< Total cost/weight of the calculated path. */
-    size_t node_count; /**< Total number of nodes in the calculated path. */
-    char **pp_nodes;   /**< Array of string names of the nodes in traversal order. */
+    uint32_t weight;     /**< Total cost/weight of the calculated path. */
+    uint32_t node_count; /**< Total number of nodes in the calculated path. */
+    char   **pp_nodes;   /**< Array of string names of the nodes in traversal order. */
 } search_results_t;
 
 /**
@@ -36,7 +37,7 @@ typedef struct search_results
  *
  * @return Estimated remaining cost from the current vertex to the goal.
  */
-typedef size_t (*heuristic_fn)(const void *current_data, const void *goal_data);
+typedef uint32_t (*heuristic_fn)(const void *current_data, const void *goal_data);
 
 /**
  * @brief Function pointer type for freeing user-allocated vertex payload data.
@@ -88,7 +89,7 @@ void mazerunner_destroy_graph(graph_t **p_graph);
 int mazerunner_add_vertex(graph_t    *p_graph,
                           const char *p_name,
                           const void *p_data,
-                          size_t      data_size);
+                          uint32_t    data_size);
 
 /**
  * @brief Removes a vertex and all edges referencing it.
@@ -124,7 +125,7 @@ int mazerunner_rename_vertex(graph_t *p_graph, const char *p_current_name, const
  * @return Dynamically allocated array of neighbor names, or NULL if none exist
  *         or an error occurs.
  */
-const char **mazerunner_get_neighbors(graph_t *p_graph, const char *p_name, size_t *p_count);
+const char **mazerunner_get_neighbors(graph_t *p_graph, const char *p_name, uint32_t *p_count);
 
 /**
  * @brief Adds a directed weighted edge between two vertices.
@@ -136,7 +137,7 @@ const char **mazerunner_get_neighbors(graph_t *p_graph, const char *p_name, size
  *
  * @return EXIT_SUCCESS on success, otherwise EXIT_FAILURE.
  */
-int mazerunner_add_edge(graph_t *p_graph, const char *p_from, const char *p_to, size_t weight);
+int mazerunner_add_edge(graph_t *p_graph, const char *p_from, const char *p_to, uint32_t weight);
 
 /**
  * @brief Removes a directed edge matching the destination and weight.
@@ -148,7 +149,7 @@ int mazerunner_add_edge(graph_t *p_graph, const char *p_from, const char *p_to, 
  *
  * @return EXIT_SUCCESS on success, otherwise EXIT_FAILURE.
  */
-int mazerunner_remove_edge(graph_t *p_graph, const char *p_from, const char *p_to, size_t weight);
+int mazerunner_remove_edge(graph_t *p_graph, const char *p_from, const char *p_to, uint32_t weight);
 
 /**
  * @brief Retrieves all edge weights between two vertices.
@@ -163,10 +164,10 @@ int mazerunner_remove_edge(graph_t *p_graph, const char *p_from, const char *p_t
  * @return Dynamically allocated array of weights, or NULL if no matching edges
  *         exist or an error occurs.
  */
-size_t *mazerunner_get_edge_weight(graph_t    *p_graph,
-                                   const char *p_from,
-                                   const char *p_to,
-                                   int        *p_count);
+uint32_t *mazerunner_get_edge_weight(graph_t    *p_graph,
+                                     const char *p_from,
+                                     const char *p_to,
+                                     int        *p_count);
 
 /**
  * @brief Changes the weight of a matching edge.
@@ -179,8 +180,11 @@ size_t *mazerunner_get_edge_weight(graph_t    *p_graph,
  *
  * @return EXIT_SUCCESS on success, otherwise EXIT_FAILURE.
  */
-int mazerunner_set_edge_value(
-    graph_t *p_graph, const char *p_from, const char *p_to, size_t old_weight, size_t new_weight);
+int mazerunner_set_edge_value(graph_t    *p_graph,
+                              const char *p_from,
+                              const char *p_to,
+                              uint32_t    old_weight,
+                              uint32_t    new_weight);
 
 /**
  * @brief Prints the graph as an adjacency list to standard output.
