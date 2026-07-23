@@ -5,7 +5,7 @@ obj/
 lib/
 
 # Ignore any additional test data
-data/
+
 
 # Ignore the mazerunner and test_mazerunner binary file
 mazerunner*
