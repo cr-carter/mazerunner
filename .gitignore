@@ -1,0 +1,19 @@
+# Ignore any .o and .d files created
+obj/
+
+# Ignore any .a files created
+lib/
+
+# Ignore any additional test data
+data/
+
+# Ignore the mazerunner and test_mazerunner binary file
+mazerunner*
+
+# Ignore vscode files
+.vscode/
+
+# Ignore developer makefile
+makefile.dev
+
+# End of file .gitignore
